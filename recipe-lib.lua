@@ -46,10 +46,11 @@ end
 
 function M.ingredients()
   emit("\\begin{recipeingredients}")
-  for _, it in ipairs(data.ingredients or {}) do
+  for i, it in ipairs(data.ingredients or {}) do
     if type(it) == "string" then
       emit("\\item " .. esc(it))
     elseif it.heading then
+      if i > 1 then emit("\\par\\addvspace{0.9em}") end   -- air above every group but the first
       emit("\\item \\recipegroup{" .. esc(it.heading) .. "}")
     else
       local s = "\\item "

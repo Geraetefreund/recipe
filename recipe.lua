@@ -12,12 +12,14 @@ return {
   serves = "4",
 
   ingredients = {
+    { heading = "For the Batter:"},
     { qty = "4",    name = "carrots", note = "trimmed, peeled and grated (180g), plus 10g green tops, washed and finely chopped" },
     { qty = "1 tsp",  name = "dijon mustard" },
     { qty = "20g",    name = "sultanas", foot = "Raisins or dried cranberries work too." },
     { qty = "5 tsp",  name = "white-wine vinegar" },
     { qty = "60ml",   name = "olive oil" },
     { name = "Fine sea salt and black pepper" },
+    { heading = "For the topping:"},
     { qty = "1 small", name = "garlic clove", note = "peeled and crushed" },
     { qty = "100g",   name = "plain yoghurt" },
     { qty = "½ tsp",  name = "caster sugar" },
