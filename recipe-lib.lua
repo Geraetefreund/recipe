@@ -28,16 +28,19 @@ end
 function M.has(field) return data[field] ~= nil and data[field] ~= "" end
 
 function M.title()  if data.title  then emit(esc(data.title))  end end
-function M.source() if data.source then emit(esc(data.source)) end end
+local upper = (unicode and unicode.utf8 and unicode.utf8.upper) or string.upper
+function M.source(caps)
+  if data.source then emit(esc(caps and upper(data.source) or data.source)) end
+end
 function M.intro()  if data.intro  then emit(esc(data.intro))  end end
 
 function M.times()
   local lines = {}
   for _, t in ipairs(data.times or {}) do
-    lines[#lines+1] = ("\\recipelabel{%s} \\textbf{%s}"):format(esc(t[1]), esc(t[2]))
+    lines[#lines+1] = ("\\recipetime{%s}{%s}"):format(esc(t[1]), esc(t[2]))
   end
   if data.serves then
-    lines[#lines+1] = ("\\recipelabel{%s} \\textbf{%s}"):format(esc(data.serves_label or "Serves"), esc(data.serves))
+    lines[#lines+1] = ("\\recipetime{%s}{%s}"):format(esc(data.serves_label or "Serves"), esc(data.serves))
   end
   for i, line in ipairs(lines) do
     emit(i < #lines and (line .. "\\\\") or line)   -- "\\" = TeX line break
@@ -47,24 +50,25 @@ end
 function M.ingredients()
   emit("\\begin{recipeingredients}")
   for i, it in ipairs(data.ingredients or {}) do
+    local line
     if type(it) == "string" then
-      emit("\\item " .. esc(it))
+      line = "\\recipeitem{" .. esc(it) .. "}"
     elseif it.heading then
       if i > 1 then emit("\\par\\addvspace{0.9em}") end   -- air above every group but the first
-      emit("\\item \\recipegroup{" .. esc(it.heading) .. "}")
+      line = "\\recipeheading{" .. esc(it.heading) .. "}"
     else
-      local s = "\\item "
-      local main = {}
-      if it.qty  then main[#main+1] = esc(it.qty)  end
-      if it.name then main[#main+1] = esc(it.name) end
-      s = s .. "\\textbf{" .. table.concat(main, " ") .. "}"
-      if it.note then s = s .. ", " .. esc(it.note) end
+      if it.qty then
+        line = "\\recipeitemq{" .. esc(it.qty) .. "}{" .. esc(it.name or "") .. "}"
+      else
+        line = "\\recipeitem{" .. esc(it.name or "") .. "}"
+      end
+      if it.note then line = line .. "\\recipenote{" .. esc(it.note) .. "}" end
       if it.foot then
         notes[#notes+1] = it.foot            -- text is typeset later, at the page bottom
-        s = s .. ("\\footnotemark[%d]"):format(#notes)
+        line = line .. ("\\footnotemark[%d]"):format(#notes)
       end
-      emit(s)
     end
+    emit(line)
   end
   emit("\\end{recipeingredients}")
 end

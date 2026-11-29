@@ -1,77 +1,173 @@
 % !TEX program = lualatex
 \documentclass[a4paper,11pt]{article}
-\usepackage[margin=2cm]{geometry}
+\usepackage[hmargin=2.5cm,vmargin=2.2cm]{geometry}
 \usepackage{fontspec}
 \usepackage{xcolor}
 \usepackage{enumitem}
 \usepackage{microtype}
 
-% ---- fonts: both ship with TeX Live (packages libertinus-fonts, tex-gyre) --
-\setmainfont{Libertinus Serif}   % successor of Linux Libertine
-\setsansfont{TeX Gyre Heros}     % Helvetica/Arial-style, like Liberation Sans
+% ---- fonts (all ship with TeX Live: libertinus-fonts, tex-gyre; fira optional) --
+\setmainfont{Libertinus Serif}
+\IfFontExistsTF{Libertinus Serif Display}
+  {\newfontfamily\recipedisplay{Libertinus Serif Display}}   % cut drawn for large sizes
+  {\newfontfamily\recipedisplay{Libertinus Serif}}
+\IfFontExistsTF{Fira Sans}
+  {\newfontfamily\recipesans{Fira Sans}}
+  {\newfontfamily\recipesans{TeX Gyre Heros}}
+\newcommand{\recipescfont}{\addfontfeature{Letters=SmallCaps, LetterSpace=6}}
+\newcommand{\recipecapsfont}{\addfontfeature{LetterSpace=10}}
+% ---- end fonts ---------------------------------------------------------------
 
-% ---- colours and spacing ----------------------------------------------------
-\definecolor{recipegrey}{HTML}{434343}
-\definecolor{recipemuted}{HTML}{666666}
-\newcommand{\recipeintrogap}{\dimexpr 1.2em + 5mm\relax}  % space between intro and the two columns
+\linespread{1.06}
+\renewcommand{\footnoterule}{\kern-3pt\hrule width\textwidth height 0.4pt\kern 2.6pt}
+\renewcommand{\thefootnote}{\arabic{footnote})}            % footnote marks read 1) 2) 3)
+\makeatletter
+\renewcommand{\@makefntext}[1]{%
+  \hangindent=1.6em \hangafter=1 \noindent\hbox to 1.6em{\@thefnmark\hfil}#1}
+\makeatother
 
-% ---- Lua library + data -----------------------------------------------------
+% ---- Lua library -------------------------------------------------------------
 \directlua{recipe = dofile("recipe-lib.lua")}
 \newcommand{\recipeload}[1]{\directlua{recipe.load("#1")}}
 
-% ---- field accessors (each prints one part of the recipe) -------------------
+% ---- field accessors ---------------------------------------------------------
 \newcommand{\recipetitle}{\directlua{recipe.title()}}
 \newcommand{\recipesource}{\directlua{recipe.source()}}
+\newcommand{\recipesourceupper}{\directlua{recipe.source(true)}}
 \newcommand{\recipeintro}{\directlua{recipe.intro()}}
 \newcommand{\recipetimes}{\directlua{recipe.times()}}
 \newcommand{\recipeingredientlist}{\directlua{recipe.ingredients()}}
 \newcommand{\recipesteplist}{\directlua{recipe.steps()}}
 \newcommand{\recipenotelist}{\directlua{recipe.notes()}}
 \newcommand{\recipefootnotes}{\directlua{recipe.footnotes()}}
+\newcommand{\recipeifsource}[1]{\ifnum\directlua{tex.sprint(recipe.has("source") and 1 or 0)}=1 #1\fi}
+\newcommand{\recipeifnotes}[1]{\ifnum\directlua{tex.sprint(recipe.has("notes") and 1 or 0)}=1 #1\fi}
 
-% ---- styling hooks ----------------------------------------------------------
-\newcommand{\recipelabel}[1]{\textcolor{recipemuted}{#1}}
-\newcommand{\recipegroup}[1]{{\sffamily\bfseries\small\textcolor{recipemuted}{#1}}}
+% ---- shared building blocks ---------------------------------------------------
+\newcommand{\recipenohyph}{\hyphenpenalty=10000 \exhyphenpenalty=10000 \pretolerance=10000 \raggedright}
+\newcommand{\recipeintrogap}{\dimexpr 1.2em + 5mm\relax}   % space between intro and the columns
+\newlength{\recipeleftw}\newlength{\recipegapw}\newlength{\recipeqtywidth}\newlength{\recipeleftmarg}
 \newlist{recipeingredients}{itemize}{1}
-\setlist[recipeingredients]{label={}, leftmargin=0pt, itemsep=0.35em, parsep=0pt, topsep=0pt}
 \newlist{recipesteps}{enumerate}{1}
-\setlist[recipesteps]{label=\textbf{\arabic*.}, leftmargin=1.6em, itemsep=0.7em, topsep=0pt}
 \newlist{recipenotes}{itemize}{1}
 \setlist[recipenotes]{label=\textbullet, leftmargin=1.2em, itemsep=0.3em, topsep=0pt}
 
-% ---- footnotes: marks read "1)", the text at the page bottom is "1) ..." ----
-%\renewcommand{\thefootnote}{\arabic{footnote})}
-\renewcommand{\thefootnote}{\arabic{footnote}}
-\makeatletter
-\renewcommand{\@makefntext}[1]{%
-  \hangindent=1.6em \hangafter=1 \noindent\hbox to 1.6em{\@thefnmark\hfil}#1}
-\makeatother
+% ---- hooks, set by the styles below (defaults = placeholders) -----------------
+\newcommand{\recipeheader}{}
+\newcommand{\recipeintrofmt}{}
+\newcommand{\recipeleftfrac}{0.38}
+\newcommand{\recipeingredientsize}{\normalsize}
+\newcommand{\recipelabel}[1]{#1}
+\newcommand{\recipetime}[2]{#1 #2}
+\newcommand{\recipegroup}[1]{#1}
+\newcommand{\recipeheading}[1]{\item #1}
+\newcommand{\recipeitemq}[2]{\item #1 #2}
+\newcommand{\recipeitem}[1]{\item #1}
+\newcommand{\recipenote}[1]{, #1}
+\newcommand{\recipestepnum}[1]{#1.}
 
-% ---- the full layout: \recipe -----------------------------------------------
+% =============================================================================
+%  STYLES  --  choose one with  \recipestyle{classic|cookbook|magazine}
+%  (inside the macros below, ## is how a macro parameter is written)
+% =============================================================================
+\newcommand{\recipestyle}[1]{%
+  \ifcsname recipestyle#1\endcsname
+    \csname recipestyle#1\endcsname
+  \else
+    \PackageError{recipe}{Unknown recipe style `#1'}{Choose one of: classic, cookbook, magazine.}%
+  \fi}
+
+% ---- classic: all-serif, quiet, ingredients run in as sentences ---------------
+\newcommand{\recipestyleclassic}{%
+  \definecolor{recipeaccent}{HTML}{3A3A3A}\definecolor{recipemuted}{HTML}{666666}
+  \renewcommand{\recipeleftfrac}{0.40}\setlength{\recipegapw}{0.06\textwidth}
+  \renewcommand{\recipeingredientsize}{\normalsize}
+  \renewcommand{\recipeheader}{%
+    {\recipedisplay\fontsize{26}{30}\selectfont\recipenohyph\recipetitle\par}%
+    \recipeifsource{\vspace{0.3em}{\itshape\color{recipemuted}\recipesource\par}}%
+    \vspace{0.9em}}%
+  \renewcommand{\recipeintrofmt}{}%
+  \renewcommand{\recipelabel}[1]{{\recipescfont\color{recipemuted}##1}}%
+  \renewcommand{\recipetime}[2]{\makebox[2.3cm][l]{\recipelabel{##1}}##2}%
+  \renewcommand{\recipegroup}[1]{{\itshape ##1}}%
+  \renewcommand{\recipeheading}[1]{\item \recipegroup{##1}}%
+  \renewcommand{\recipeitemq}[2]{\item \textbf{##1} ##2}%
+  \renewcommand{\recipeitem}[1]{\item ##1}%
+  \renewcommand{\recipenote}[1]{, \textit{##1}}%
+  \renewcommand{\recipestepnum}[1]{##1.}%
+  \setlist[recipeingredients]{label={}, leftmargin=0pt, labelwidth=0pt, labelsep=0pt, align=left,
+    itemsep=0.35em, parsep=0pt, topsep=0pt}%
+  \setlist[recipesteps]{label=\recipestepnum{\arabic*}, leftmargin=1.6em, itemsep=0.7em, topsep=0pt}}
+
+% ---- cookbook: accent colour, hairline rule, aligned quantity column ---------
+\newcommand{\recipestylecookbook}{%
+  \definecolor{recipeaccent}{HTML}{2E5E4E}\definecolor{recipemuted}{HTML}{666666}
+  \renewcommand{\recipeleftfrac}{0.46}\setlength{\recipegapw}{0.05\textwidth}
+  \renewcommand{\recipeingredientsize}{\small}
+  \setlength{\recipeqtywidth}{13mm}
+  \setlength{\recipeleftmarg}{\dimexpr\recipeqtywidth+0.7em\relax}%
+  \renewcommand{\recipeheader}{%
+    {\recipedisplay\fontsize{28}{32}\selectfont\color{recipeaccent}\recipenohyph\recipetitle\par}%
+    \recipeifsource{\vspace{0.3em}{\recipescfont\color{recipemuted}\recipesource\par}}%
+    \vspace{0.6em}\noindent{\color{recipeaccent}\rule{\linewidth}{0.5pt}}\par\vspace{0.9em}}%
+  \renewcommand{\recipeintrofmt}{}%
+  \renewcommand{\recipelabel}[1]{{\recipescfont\color{recipeaccent}##1}}%
+  \renewcommand{\recipetime}[2]{\makebox[2.3cm][l]{\recipelabel{##1}}##2}%
+  \renewcommand{\recipegroup}[1]{{\recipescfont\color{recipeaccent}##1}}%
+  \renewcommand{\recipeheading}[1]{\item[]\hspace*{-\leftmargin}\recipegroup{##1}}%
+  \renewcommand{\recipeitemq}[2]{\item[\textbf{##1}] ##2}%
+  \renewcommand{\recipeitem}[1]{\item[] ##1}%
+  \renewcommand{\recipenote}[1]{, \textit{##1}}%
+  \renewcommand{\recipestepnum}[1]{{\bfseries\color{recipeaccent}##1}}%
+  \setlist[recipeingredients]{label={}, leftmargin=\recipeleftmarg, labelwidth=\recipeqtywidth,
+    labelsep=0.7em, align=right, itemsep=0.28em, parsep=0pt, topsep=0pt}%
+  \setlist[recipesteps]{label=\recipestepnum{\arabic*}, leftmargin=1.6em, itemsep=0.8em, topsep=0pt}}
+
+% ---- magazine: kicker above a large display title, small sans capitals -------
+\newcommand{\recipestylemagazine}{%
+  \definecolor{recipeaccent}{HTML}{B4492B}\definecolor{recipemuted}{HTML}{6B6B6B}
+  \renewcommand{\recipeleftfrac}{0.46}\setlength{\recipegapw}{0.05\textwidth}
+  \renewcommand{\recipeingredientsize}{\small}
+  \setlength{\recipeqtywidth}{13mm}
+  \setlength{\recipeleftmarg}{\dimexpr\recipeqtywidth+0.7em\relax}%
+  \renewcommand{\recipeheader}{%
+    \noindent{\color{recipeaccent}\rule{1.6cm}{1.6pt}}\par\vspace{0.9em}%
+    \recipeifsource{{\recipesans\small\recipecapsfont\color{recipeaccent}\recipesourceupper\par}\vspace{0.5em}}%
+    {\recipedisplay\fontsize{32}{36}\selectfont\recipenohyph\recipetitle\par}%
+    \vspace{1.1em}}%
+  \renewcommand{\recipeintrofmt}{\fontsize{12}{16}\selectfont}%
+  \renewcommand{\recipelabel}[1]{{\recipesans\scriptsize\recipecapsfont\color{recipeaccent}\MakeUppercase{##1}}}%
+  \renewcommand{\recipetime}[2]{\makebox[2.3cm][l]{\recipelabel{##1}}##2}%
+  \renewcommand{\recipegroup}[1]{{\recipesans\scriptsize\recipecapsfont\color{recipeaccent}\MakeUppercase{##1}}}%
+  \renewcommand{\recipeheading}[1]{\item[]\hspace*{-\leftmargin}\recipegroup{##1}}%
+  \renewcommand{\recipeitemq}[2]{\item[{\color{recipeaccent}##1}] ##2}%
+  \renewcommand{\recipeitem}[1]{\item[] ##1}%
+  \renewcommand{\recipenote}[1]{, \textit{##1}}%
+  \renewcommand{\recipestepnum}[1]{{\recipedisplay\large\color{recipeaccent}##1}}%
+  \setlist[recipeingredients]{label={}, leftmargin=\recipeleftmarg, labelwidth=\recipeqtywidth,
+    labelsep=0.7em, align=right, itemsep=0.28em, parsep=0pt, topsep=0pt}%
+  \setlist[recipesteps]{label=\recipestepnum{\arabic*}, leftmargin=1.8em, itemsep=0.8em, topsep=0pt}}
+
+\recipestyle{magazine}      % <-- classic | cookbook | magazine
+
+% ---- the full layout: \recipe ---------------------------------------------------
 \newcommand{\recipe}{%
-  \begingroup\setlength{\parindent}{0pt}\sffamily
-  {\fontsize{26}{30}\selectfont\bfseries\color{recipegrey}
-   \hyphenpenalty=10000 \exhyphenpenalty=10000 \pretolerance=10000 \raggedright
-   \recipetitle\par}   % no hyphenation in the title
-  \ifnum\directlua{tex.sprint(recipe.has("source") and 1 or 0)}=1
-    \vspace{0.2em}{\large\color{recipemuted}\recipesource\par}
-  \fi
-  \vspace{0.8em}
-  {\rmfamily\recipeintro\par}
+  \begingroup\setlength{\parindent}{0pt}\rmfamily
+  \recipeheader
+  {\recipeintrofmt\recipeintro\par}
   \vspace{\recipeintrogap}
+  \setlength{\recipeleftw}{\recipeleftfrac\textwidth}
   \noindent
-  \begin{minipage}[t]{0.38\textwidth}
+  \begin{minipage}[t]{\recipeleftw}
     \small
     {\recipetimes\par}
     \vspace{1em}
-    \rmfamily\normalsize\recipeingredientlist
+    \recipeingredientsize\raggedright\recipeingredientlist
   \end{minipage}%
-  \hfill
-  \begin{minipage}[t]{0.57\textwidth}
-    \rmfamily\recipesteplist
-    \ifnum\directlua{tex.sprint(recipe.has("notes") and 1 or 0)}=1
-      \vspace{1em}\recipenotelist
-    \fi
+  \hspace{\recipegapw}%
+  \begin{minipage}[t]{\dimexpr\textwidth-\recipeleftw-\recipegapw\relax}
+    \recipesteplist
+    \recipeifnotes{\vspace{1em}\recipenotelist}
   \end{minipage}
   \recipefootnotes   % footnote texts, set at the bottom of the page
   \endgroup}
